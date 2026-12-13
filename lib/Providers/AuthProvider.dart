@@ -1,9 +1,13 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:winbin/services/AuthService.dart';
 import 'package:winbin/models/auth_model.dart';
 import 'package:winbin/utils/api_exceptions.dart';
 import 'package:jwt_decoder/jwt_decoder.dart';
+import 'package:winbin/services/UsuarioService.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:flutter/foundation.dart';
 
 class AuthProvider extends ChangeNotifier {
   final AuthService _authService = AuthService();
@@ -31,9 +35,47 @@ class AuthProvider extends ChangeNotifier {
 
   static const String _keyToken = 'jwt_token';
 
+  bool isUpdatingProfile = false;
+
   bool get isLoggedIn {
     if (_token == null) return false;
     return !JwtDecoder.isExpired(_token!);
+  }
+
+  final UsuarioService _usuarioService = UsuarioService();
+  bool isUploadingAvatar = false;
+
+  Future<bool> cambiarPassword(String passwordActual, String passwordNueva) async {
+    if (token == null) return false;
+
+    isUpdatingProfile = true;
+    notifyListeners();
+
+    final exito = await _usuarioService.cambiarPassword(token!, passwordActual, passwordNueva);
+    isUpdatingProfile = false;
+
+    notifyListeners();
+    return exito;
+  }
+
+  Future<bool> actualizarAvatar(XFile imageFile) async {
+    if (token == null) return false;
+
+    isUploadingAvatar = true;
+    notifyListeners();
+
+    final nuevaUrl = await _usuarioService.actualizarAvatar( imageFile, token!);
+
+    if (nuevaUrl != null) {
+      _usuarioActual = _usuarioActual?.copyWith(avatarUrl: nuevaUrl);
+      isUploadingAvatar = false;
+      notifyListeners();
+      return true;
+    } else {
+      isUploadingAvatar = false;
+      notifyListeners();
+      return false;
+    }
   }
 
   Future<bool> iniciarSesion(String documento, String contrasenna) async {
@@ -75,7 +117,7 @@ class AuthProvider extends ChangeNotifier {
       _setCargando(false);
       return false;
     } catch (e) {
-      print("Error en el login: $e");
+      if (kDebugMode)print("Error en el login: $e");
       _setCargando(false);
       return false;
     }
@@ -85,7 +127,7 @@ class AuthProvider extends ChangeNotifier {
     String? tokenActual = await obtenerToken();
 
     if (tokenActual == null) {
-      print("No hay token disponible para recargar el perfil.");
+     if (kDebugMode) print("No hay token disponible para recargar el perfil.");
       return;
     }
 
@@ -96,12 +138,12 @@ class AuthProvider extends ChangeNotifier {
         _usuarioActual = perfil;
         notifyListeners();
       } else {
-        print("No se pudo obtener el perfil desde AuthService.");
+        if (kDebugMode) print("No se pudo obtener el perfil desde AuthService.");
       }
     } on UnauthorizedException {
       await logout();
     } catch (e) {
-      print("Error al recargar el perfil del usuario: $e");
+      if (kDebugMode) print("Error al recargar el perfil del usuario: $e");
     }
   }
 
@@ -138,7 +180,7 @@ class AuthProvider extends ChangeNotifier {
     String? tokenActual = await obtenerToken();
 
     if (tokenActual == null) {
-      print("No hay token para consultar el período");
+      if (kDebugMode)print("No hay token para consultar el período");
       return null;
     }
 
@@ -152,7 +194,7 @@ class AuthProvider extends ChangeNotifier {
       await logout();
       return null;
     } catch (e) {
-      print("Error al recargar el perfil del usuario: $e");
+      if (kDebugMode)print("Error al recargar el perfil del usuario: $e");
       return null;
     }
   }
@@ -168,7 +210,7 @@ class AuthProvider extends ChangeNotifier {
 
     if (_token != null) {
       if (JwtDecoder.isExpired(_token!)) {
-        print("El token ya expiró localmente. No consultamos al backend.");
+        if (kDebugMode)print("El token ya expiró localmente. No consultamos al backend.");
         await logout();
         return;
       }
@@ -190,8 +232,6 @@ class AuthProvider extends ChangeNotifier {
     _token = null;
     _nombrePeriodo = null;
     _usuarioActual = null;
-
-    print("El usuario ha cerrado sesión");
 
     notifyListeners();
   }
